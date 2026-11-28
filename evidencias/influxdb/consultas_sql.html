@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Práctica Bloque 2 · Consultas InfluxDB</title>
+  <style>
+    :root { color-scheme: light; font: 15px/1.45 "Segoe UI", sans-serif; color: #18212f; background: #f3f6fa; }
+    body { max-width: 1000px; margin: 32px auto; padding: 0 22px 36px; }
+    header { padding: 24px 28px; color: white; background: #163b50; border-radius: 12px; }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    header p { margin: 0; color: #d7e7ef; }
+    section { margin-top: 20px; padding: 20px 24px; background: white; border: 1px solid #dce4eb; border-radius: 10px; }
+    h2 { margin: 0 0 12px; color: #146a79; font-size: 19px; }
+    pre { overflow-x: auto; margin: 0 0 15px; padding: 14px 16px; color: #e6edf3; background: #17212b; border-radius: 7px; font: 13px/1.5 Consolas, monospace; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid #e6ebef; }
+    th { color: #455361; background: #f6f8fa; }
+    .ok { color: #167044; font-weight: 600; }
+    footer { margin: 18px 3px; color: #596979; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Práctica · InfluxDB 3 Core</h1>
+    <p>Proyecto 3 · Base smartcity · Ejecución local del 28/11/2026</p>
+  </header>
+  <section>
+    <h2>Q1 · Últimas lecturas de temp-003</h2>
+    <pre>SELECT time, temperatura, humedad
+FROM temperatura_humedad
+WHERE sensor_id = 'temp-003'
+  AND time &gt;= now() - INTERVAL '1 hour'
+ORDER BY time DESC
+LIMIT 5;</pre>
+    <table><thead><tr><th>time (UTC)</th><th>temperatura</th><th>humedad</th></tr></thead><tbody>
+      <tr><td>2026-11-28 12:19:56.642970</td><td>23.2</td><td>62.8</td></tr>
+      <tr><td>2026-11-28 12:18:56.642970</td><td>19.3</td><td>45.9</td></tr>
+      <tr><td>2026-11-28 12:17:56.642970</td><td>24.3</td><td>55.2</td></tr>
+      <tr><td>2026-11-28 12:16:56.642970</td><td>19.3</td><td>65.9</td></tr>
+      <tr><td>2026-11-28 12:15:56.642970</td><td>21.2</td><td>30.4</td></tr>
+    </tbody></table>
+  </section>
+  <section>
+    <h2>Q2 · Media de temperatura por ventanas de 10 minutos</h2>
+    <pre>SELECT date_bin(INTERVAL '10 minutes', time) AS ventana,
+       AVG(temperatura) AS temp_media
+FROM temperatura_humedad
+WHERE sensor_id = 'temp-003'
+  AND time &gt;= now() - INTERVAL '1 hour'
+GROUP BY ventana
+ORDER BY ventana;</pre>
+    <table><thead><tr><th>ventana (UTC)</th><th>temp_media</th></tr></thead><tbody>
+      <tr><td>2026-11-28 11:20</td><td>24.47</td></tr><tr><td>2026-11-28 11:30</td><td>25.80</td></tr>
+      <tr><td>2026-11-28 11:40</td><td>24.70</td></tr><tr><td>2026-11-28 11:50</td><td>24.00</td></tr>
+      <tr><td>2026-11-28 12:00</td><td>25.98</td></tr><tr><td>2026-11-28 12:10</td><td>23.16</td></tr>
+    </tbody></table>
+  </section>
+  <section>
+    <h2>Q3 · Última fila por sensor</h2>
+    <pre>SELECT sensor_id, time, temperatura, humedad
+FROM (
+  SELECT sensor_id, time, temperatura, humedad,
+         row_number() OVER (
+           PARTITION BY sensor_id ORDER BY time DESC
+         ) AS rn
+  FROM temperatura_humedad
+  WHERE time &gt;= now() - INTERVAL '1 hour'
+)
+WHERE rn = 1
+ORDER BY sensor_id;</pre>
+    <table><thead><tr><th>sensor_id</th><th>time más reciente (UTC)</th><th>resultado</th></tr></thead><tbody>
+      <tr><td>temp-001</td><td>2026-11-28 12:19:56.642970</td><td class="ok">1 fila · 29.1 °C · 56.8 %</td></tr>
+      <tr><td>temp-002</td><td>2026-11-28 12:19:56.642970</td><td class="ok">1 fila · 31.9 °C · 39.4 %</td></tr>
+      <tr><td>temp-003</td><td>2026-11-28 12:19:56.642970</td><td class="ok">1 fila · 23.2 °C · 62.8 %</td></tr>
+    </tbody></table>
+  </section>
+  <footer>Resultados tomados de consultas SQL ejecutadas en InfluxDB 3 Core. Hay 360 puntos por measurement (dos simulaciones de 180) y tres sensores por tipo.</footer>
+</body>
+</html>
